@@ -1,0 +1,1692 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3D 特斯拉線圈與趨膚效應模擬器 | 國中科學教學</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+    background: radial-gradient(ellipse at center, #0a0e1a 0%, #02030a 100%);
+    color: #e0f0ff; user-select: none;
+  }
+  #scene-canvas { position: fixed; inset: 0; z-index: 1; }
+
+  /* ==== 共用毛玻璃面板 ==== */
+  .glass {
+    background: rgba(15, 25, 45, 0.45);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    border: 1px solid rgba(120, 200, 255, 0.25);
+    box-shadow: 0 8px 32px rgba(0, 100, 200, 0.25),
+                inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+  }
+
+  /* ==== 頂部標題 ==== */
+  #header {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+    z-index: 10; padding: 14px 32px; text-align: center;
+  }
+  #header h1 {
+    font-size: 22px; font-weight: 700;
+    background: linear-gradient(90deg, #00e5ff, #b388ff, #ff4081);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    letter-spacing: 2px;
+  }
+  #header p { font-size: 12px; color: #88aacc; margin-top: 4px; letter-spacing: 1px; }
+
+  /* ==== 左側控制面板 ==== */
+  #control-panel {
+    position: fixed; left: 20px; top: 50%; transform: translateY(-50%);
+    z-index: 10; width: 320px; padding: 24px;
+  }
+  .panel-title {
+    font-size: 14px; color: #00e5ff; margin-bottom: 18px;
+    letter-spacing: 2px; display: flex; align-items: center; gap: 8px;
+    border-bottom: 1px solid rgba(0, 229, 255, 0.3); padding-bottom: 10px;
+  }
+  .control-group { margin-bottom: 22px; }
+  .control-label {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 13px; color: #b0d0e8; margin-bottom: 8px;
+  }
+  .control-value {
+    font-family: 'Courier New', monospace; font-weight: bold;
+    color: #00e5ff; font-size: 14px;
+    text-shadow: 0 0 8px rgba(0, 229, 255, 0.6);
+  }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 6px;
+    background: linear-gradient(90deg, #1a3a5a, #00e5ff);
+    border-radius: 3px; outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: radial-gradient(circle, #ffffff, #00e5ff);
+    box-shadow: 0 0 12px #00e5ff, 0 0 4px #ffffff;
+    cursor: pointer; border: 2px solid #ffffff;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 18px; height: 18px; border-radius: 50%;
+    background: radial-gradient(circle, #ffffff, #00e5ff);
+    box-shadow: 0 0 12px #00e5ff;
+    border: 2px solid #ffffff; cursor: pointer;
+  }
+
+  /* 頻率快速按鈕 */
+  .freq-buttons { display: flex; gap: 8px; margin-top: 8px; }
+  .freq-btn {
+    flex: 1; padding: 8px 4px; font-size: 11px; cursor: pointer;
+    background: rgba(40, 60, 90, 0.5); color: #b0d0e8;
+    border: 1px solid rgba(120, 200, 255, 0.2); border-radius: 8px;
+    transition: all 0.2s; font-family: inherit;
+  }
+  .freq-btn:hover { background: rgba(0, 100, 180, 0.5); color: #fff; }
+  .freq-btn.active-low {
+    background: linear-gradient(135deg, #ff3030, #ffaa00); color: #fff;
+    box-shadow: 0 0 15px rgba(255, 80, 0, 0.6); border-color: #ffaa00;
+  }
+  .freq-btn.active-high {
+    background: linear-gradient(135deg, #6a00ff, #00e5ff); color: #fff;
+    box-shadow: 0 0 15px rgba(120, 80, 255, 0.6); border-color: #00e5ff;
+  }
+
+  /* 觸摸按鈕 */
+  #touch-btn {
+    width: 100%; padding: 14px; margin-top: 10px;
+    font-size: 14px; font-weight: bold; cursor: pointer;
+    background: linear-gradient(135deg, #00e5ff, #6a00ff);
+    color: #fff; border: none; border-radius: 12px;
+    letter-spacing: 2px; transition: all 0.2s;
+    box-shadow: 0 4px 20px rgba(106, 0, 255, 0.4);
+    font-family: inherit;
+  }
+  #touch-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 28px rgba(106, 0, 255, 0.7);
+  }
+  #touch-btn:active { transform: translateY(0); }
+
+  #view-toggle {
+    width: 100%; padding: 10px; margin-top: 8px; font-size: 12px;
+    background: rgba(40, 60, 90, 0.6); color: #b0d0e8; cursor: pointer;
+    border: 1px solid rgba(120, 200, 255, 0.3); border-radius: 10px;
+    transition: all 0.2s; font-family: inherit;
+  }
+  #view-toggle:hover { background: rgba(60, 100, 160, 0.7); color: #fff; }
+
+  /* ==== 右側原理講解 ==== */
+  #info-panel {
+    position: fixed; right: 20px; top: 50%; transform: translateY(-50%);
+    z-index: 10; width: 340px; padding: 24px; max-height: 80vh; overflow-y: auto;
+  }
+  #info-panel::-webkit-scrollbar { width: 6px; }
+  #info-panel::-webkit-scrollbar-thumb { background: rgba(0, 229, 255, 0.4); border-radius: 3px; }
+  #info-title {
+    font-size: 16px; font-weight: bold; color: #00e5ff;
+    margin-bottom: 12px; letter-spacing: 1px;
+    text-shadow: 0 0 10px rgba(0, 229, 255, 0.5);
+  }
+  #info-status {
+    padding: 12px; margin-bottom: 16px; border-radius: 10px;
+    font-size: 14px; font-weight: bold; text-align: center;
+    transition: all 0.3s;
+  }
+  #info-status.danger {
+    background: linear-gradient(135deg, rgba(255,0,0,0.3), rgba(255,150,0,0.3));
+    border: 1px solid #ff3030; color: #ffcccc;
+    animation: pulseDanger 0.8s infinite;
+  }
+  #info-status.safe {
+    background: linear-gradient(135deg, rgba(0,200,255,0.2), rgba(100,255,150,0.2));
+    border: 1px solid #00e5ff; color: #b0ffd0;
+  }
+  @keyframes pulseDanger {
+    0%,100% { box-shadow: 0 0 10px rgba(255,0,0,0.5); }
+    50%     { box-shadow: 0 0 25px rgba(255,80,0,0.9); }
+  }
+  #info-content {
+    font-size: 13px; line-height: 1.8; color: #d0e8ff;
+  }
+  #info-content h3 {
+    color: #b388ff; font-size: 14px; margin: 12px 0 6px;
+    border-left: 3px solid #b388ff; padding-left: 10px;
+  }
+  #info-content p { margin-bottom: 8px; }
+  #info-content .highlight {
+    color: #00e5ff; font-weight: bold;
+    text-shadow: 0 0 5px rgba(0, 229, 255, 0.5);
+  }
+
+  /* 警報遮罩 */
+  #alert-overlay {
+    position: fixed; inset: 0; z-index: 5; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 30%, rgba(255,0,0,0.4) 100%);
+    opacity: 0; transition: opacity 0.2s;
+  }
+  #alert-overlay.active { animation: alertFlash 0.5s infinite; }
+  @keyframes alertFlash {
+    0%,100% { opacity: 0; }
+    50%     { opacity: 1; }
+  }
+
+  /* 底部提示 */
+  #footer-tip {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    z-index: 10; padding: 8px 20px; font-size: 12px; color: #88aacc;
+    letter-spacing: 1px;
+  }
+  #footer-tip i { color: #00e5ff; margin-right: 6px; }
+</style>
+</head>
+<body>
+  <canvas id="scene-canvas"></canvas>
+  <div id="alert-overlay"></div>
+
+  <div id="header" class="glass">
+    <h1><i class="fa-solid fa-bolt"></i> 3D 特斯拉線圈 × 趨膚效應模擬器</h1>
+    <p>TESLA COIL &amp; SKIN EFFECT — 國中自然科互動教學</p>
+  </div>
+
+  <div id="control-panel" class="glass">
+    <div class="panel-title"><i class="fa-solid fa-sliders"></i> 控制面板</div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span><i class="fa-solid fa-bolt-lightning"></i> 電壓 Voltage</span>
+        <span class="control-value" id="voltage-val">50 kV</span>
+      </div>
+      <input type="range" id="voltage" min="10" max="100" value="50" />
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span><i class="fa-solid fa-wave-square"></i> 頻率 Frequency</span>
+        <span class="control-value" id="freq-val">300 kHz</span>
+      </div>
+      <input type="range" id="frequency" min="0" max="100" value="80" />
+      <div class="freq-buttons">
+        <button class="freq-btn" id="btn-low" data-mode="low"><i class="fa-solid fa-triangle-exclamation"></i> 低頻 50Hz</button>
+        <button class="freq-btn active-high" id="btn-high" data-mode="high"><i class="fa-solid fa-shield-halved"></i> 高頻 300kHz</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div style="padding: 10px; background: rgba(0,229,255,0.08); border: 1px solid rgba(0,229,255,0.3); border-radius: 10px; font-size: 12px; color: #b0e0ff; text-align: center; margin-bottom: 8px;">
+        <i class="fa-solid fa-hand-pointer" style="color:#00e5ff;"></i>
+        <strong>拖曳人體</strong>可控制與線圈的距離<br/>
+        <span style="font-size:10px; color:#88aacc;">在人物身上按住滑鼠左鍵 → 左右拖動</span>
+      </div>
+      <div style="padding: 6px 10px; font-size: 12px; color: #d0e8ff; text-align: center;">
+        距離：<span id="dist-display" style="color:#00e5ff; font-weight:bold;">遠</span> ·
+        電荷到達心臟：<span id="heart-hits" style="color:#ff4466; font-weight:bold;">0</span>
+      </div>
+      <button id="view-toggle" style="margin-top:8px;"><i class="fa-solid fa-magnifying-glass"></i> 聚焦人體視角</button>
+    </div>
+  </div>
+
+  <div id="info-panel" class="glass">
+    <div id="info-title"><i class="fa-solid fa-book-atlas"></i> 科學原理講解</div>
+    <div id="info-status" class="safe">✓ 安全狀態</div>
+    <div id="info-content"></div>
+  </div>
+
+  <div id="footer-tip">
+    <i class="fa-solid fa-arrows-up-down-left-right"></i>
+    拖曳旋轉視角 · 滾輪縮放 · 點擊「觸摸」觀察效應
+  </div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* =========================================================
+   3D 特斯拉線圈 & 趨膚效應教學模擬器
+   ========================================================= */
+
+const STATE = {
+  voltage: 50,
+  frequency: 80,        // 0 ~ 100 滑桿值
+  mode: 'high',         // 'low' | 'high'
+  view: 'coil',         // 'coil' | 'finger'
+  touching: false,      // 是否處於「已靠近」狀態（觸碰）
+  approaching: false,   // 是否正在向線圈靠近（按鈕目標狀態）
+  humanProgress: 0,     // 0 = 遠離，1 = 完全靠近觸碰
+  mouse3D: new THREE.Vector3(),
+};
+
+// 人體靠近 / 遠離的世界座標位置
+const HUMAN_POS_FAR = new THREE.Vector3(6.5, 0, 0);    // 站遠處
+const HUMAN_POS_NEAR = new THREE.Vector3(3.5, 0, 0);   // 伸手觸碰
+
+/* ---------- Three.js 基礎設定 ---------- */
+const canvas = document.getElementById('scene-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x02030a, 1);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x02030a, 0.015);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(8, 6, 14);
+
+const controls = new THREE.OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 5;
+controls.maxDistance = 40;
+controls.target.set(0, 3, 0);
+
+/* ---------- 燈光 ---------- */
+scene.add(new THREE.AmbientLight(0x6080a0, 0.5));
+const keyLight = new THREE.DirectionalLight(0xaaccff, 0.8);
+keyLight.position.set(10, 15, 8);
+scene.add(keyLight);
+const rimLight = new THREE.PointLight(0x6a00ff, 1.2, 30);
+rimLight.position.set(-8, 8, -5);
+scene.add(rimLight);
+const fillLight = new THREE.PointLight(0x00e5ff, 1, 25);
+fillLight.position.set(8, 4, 8);
+scene.add(fillLight);
+
+/* ---------- 環境地板（網格） ---------- */
+const gridHelper = new THREE.GridHelper(40, 40, 0x004466, 0x002033);
+gridHelper.position.y = -0.5;
+scene.add(gridHelper);
+
+const floorGeo = new THREE.CircleGeometry(20, 64);
+const floorMat = new THREE.MeshBasicMaterial({
+  color: 0x000814, transparent: true, opacity: 0.7
+});
+const floor = new THREE.Mesh(floorGeo, floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -0.5;
+scene.add(floor);
+
+/* =========================================================
+   建立 3D 特斯拉線圈
+   ========================================================= */
+const coilGroup = new THREE.Group();
+coilGroup.position.x = -2;
+scene.add(coilGroup);
+
+// 底座
+const baseGeo = new THREE.CylinderGeometry(2.2, 2.5, 0.5, 32);
+const baseMat = new THREE.MeshStandardMaterial({
+  color: 0x222831, metalness: 0.8, roughness: 0.4
+});
+const base = new THREE.Mesh(baseGeo, baseMat);
+base.position.y = -0.25;
+coilGroup.add(base);
+
+// 初級線圈（粗銅線圈繞組）— 用 TorusGeometry 多層堆疊
+const primaryCoilGroup = new THREE.Group();
+const copperMat = new THREE.MeshStandardMaterial({
+  color: 0xd97842, metalness: 0.95, roughness: 0.25,
+  emissive: 0x331100, emissiveIntensity: 0.3
+});
+for (let i = 0; i < 5; i++) {
+  const r = 1.6 - i * 0.05;
+  const torus = new THREE.Mesh(
+    new THREE.TorusGeometry(r, 0.12, 16, 64),
+    copperMat
+  );
+  torus.rotation.x = Math.PI / 2;
+  torus.position.y = 0.15 + i * 0.28;
+  primaryCoilGroup.add(torus);
+}
+coilGroup.add(primaryCoilGroup);
+
+// 中間支柱（PVC 絕緣管 / 次級線圈骨架）
+const pillarGeo = new THREE.CylinderGeometry(0.6, 0.6, 4.5, 32);
+const pillarMat = new THREE.MeshStandardMaterial({
+  color: 0xeeeeee, metalness: 0.1, roughness: 0.7
+});
+const pillar = new THREE.Mesh(pillarGeo, pillarMat);
+pillar.position.y = 3.0;
+coilGroup.add(pillar);
+
+// 次級線圈（細密銅線繞製，用螺旋線表示）
+const secondaryPoints = [];
+const turns = 80;
+const secHeight = 4.0;
+const secRadius = 0.62;
+for (let i = 0; i <= turns * 32; i++) {
+  const t = i / (turns * 32);
+  const angle = t * turns * Math.PI * 2;
+  secondaryPoints.push(new THREE.Vector3(
+    Math.cos(angle) * secRadius,
+    1.0 + t * secHeight,
+    Math.sin(angle) * secRadius
+  ));
+}
+const secondaryGeo = new THREE.TubeGeometry(
+  new THREE.CatmullRomCurve3(secondaryPoints),
+  600, 0.025, 8, false
+);
+const secondaryCoil = new THREE.Mesh(secondaryGeo, copperMat);
+coilGroup.add(secondaryCoil);
+
+// 頂部金屬支撐桿
+const topRodGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.6, 16);
+const chromeMat = new THREE.MeshStandardMaterial({
+  color: 0xeeeeff, metalness: 1.0, roughness: 0.05,
+  envMapIntensity: 1.5
+});
+const topRod = new THREE.Mesh(topRodGeo, chromeMat);
+topRod.position.y = 5.4;
+coilGroup.add(topRod);
+
+// 頂罩 Torus（鉻金屬）
+const toroidGeo = new THREE.TorusGeometry(1.4, 0.45, 32, 80);
+const toroid = new THREE.Mesh(toroidGeo, chromeMat);
+toroid.position.y = 5.9;
+toroid.rotation.x = Math.PI / 2;
+coilGroup.add(toroid);
+
+// 環境貼圖（讓鉻面反射）— 用程序化漸層 cubemap 替代
+(function makeEnvMap() {
+  const size = 128;
+  const data = new Uint8Array(size * size * 3 * 6);
+  for (let face = 0; face < 6; face++) {
+    for (let i = 0; i < size * size; i++) {
+      const y = Math.floor(i / size) / size;
+      const tint = face === 2 ? 1.0 : (face === 3 ? 0.2 : 0.5);
+      const r = (30 + y * 80) * tint;
+      const g = (50 + y * 120) * tint;
+      const b = (90 + y * 165) * tint;
+      const idx = (face * size * size + i) * 3;
+      data[idx]   = r;
+      data[idx+1] = g;
+      data[idx+2] = b;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size * 6, THREE.RGBFormat);
+  tex.needsUpdate = true;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  // 簡單做法：建立一個 CubeTexture
+  const cubeRT = new THREE.WebGLCubeRenderTarget(128);
+  const cubeCam = new THREE.CubeCamera(0.1, 100, cubeRT);
+  scene.add(cubeCam);
+  cubeCam.update(renderer, scene);
+  chromeMat.envMap = cubeRT.texture;
+  chromeMat.needsUpdate = true;
+})();
+
+// 頂罩發光暈（球體 sprite-like 效果）
+const glowGeo = new THREE.SphereGeometry(1.8, 32, 32);
+const glowMat = new THREE.MeshBasicMaterial({
+  color: 0x00ddff, transparent: true, opacity: 0.08,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+const topGlow = new THREE.Mesh(glowGeo, glowMat);
+topGlow.position.y = 5.9;
+coilGroup.add(topGlow);
+
+/* =========================================================
+   3D 雷電（Lightning）系統
+   ========================================================= */
+const lightningGroup = new THREE.Group();
+scene.add(lightningGroup);
+
+const ARC_ORIGIN = new THREE.Vector3(-2, 5.9, 0); // 頂罩中心
+
+function midpointDisplacement(start, end, depth, displaceAmt) {
+  if (depth === 0) return [start, end];
+  const mid = start.clone().add(end).multiplyScalar(0.5);
+  const offset = new THREE.Vector3(
+    (Math.random() - 0.5) * displaceAmt,
+    (Math.random() - 0.5) * displaceAmt,
+    (Math.random() - 0.5) * displaceAmt
+  );
+  mid.add(offset);
+  const left  = midpointDisplacement(start, mid, depth - 1, displaceAmt * 0.5);
+  const right = midpointDisplacement(mid, end, depth - 1, displaceAmt * 0.5);
+  return left.concat(right.slice(1));
+}
+
+function getArcColor() {
+  if (STATE.mode === 'low') {
+    // 低頻：黃紅色，依電壓加紅
+    const t = STATE.voltage / 100;
+    return new THREE.Color().lerpColors(
+      new THREE.Color(0xffee00),
+      new THREE.Color(0xff2000),
+      t
+    );
+  } else {
+    // 高頻：紫藍色
+    return new THREE.Color().lerpColors(
+      new THREE.Color(0x88ccff),
+      new THREE.Color(0xaa44ff),
+      0.5 + 0.5 * Math.sin(performance.now() * 0.005)
+    );
+  }
+}
+
+// 食指尖世界座標（用於閃電目標，隨人體移動動態更新）
+const FINGERTIP_WORLD = new THREE.Vector3(-0.5, 4.85, 0);
+function updateFingertipWorld() {
+  // 食指尖在 humanGroup local (-4.0, 4.85, 0)
+  FINGERTIP_WORLD.set(
+    humanGroup.position.x - 4.0,
+    humanGroup.position.y + 4.85,
+    humanGroup.position.z
+  );
+}
+
+function generateLightning() {
+  // 清空
+  while (lightningGroup.children.length) {
+    const c = lightningGroup.children.pop();
+    c.geometry && c.geometry.dispose();
+    c.material && c.material.dispose();
+  }
+
+  const voltageRatio = STATE.voltage / 100;
+  const arcCount = Math.floor(3 + voltageRatio * 8);
+  const arcLength = 2 + voltageRatio * 5;
+  const color = getArcColor();
+
+  // 觸摸時：主閃電直接連接到食指尖
+  if (STATE.touching) {
+    const mainPoints = midpointDisplacement(ARC_ORIGIN.clone(), FINGERTIP_WORLD.clone(), 6, 0.6);
+    const mainGeo = new THREE.BufferGeometry().setFromPoints(mainPoints);
+    // 主弧（粗）
+    const mainMat = new THREE.LineBasicMaterial({
+      color: color, transparent: true, opacity: 1.0,
+      blending: THREE.AdditiveBlending
+    });
+    lightningGroup.add(new THREE.Line(mainGeo, mainMat));
+    // 主弧輝光（雙層）
+    const mainGlowMat = new THREE.LineBasicMaterial({
+      color: color, transparent: true, opacity: 0.5,
+      blending: THREE.AdditiveBlending
+    });
+    const mainGlowLine = new THREE.Line(mainGeo, mainGlowMat);
+    mainGlowLine.scale.set(1.03, 1.03, 1.03);
+    lightningGroup.add(mainGlowLine);
+  }
+
+  for (let i = 0; i < arcCount; i++) {
+    let endPoint;
+    if (STATE.touching && STATE.mode === 'high') {
+      // 高頻觸摸：所有閃電都指向食指尖（趨膚效應演示）
+      endPoint = FINGERTIP_WORLD.clone().add(new THREE.Vector3(
+        (Math.random() - 0.5) * 0.3,
+        (Math.random() - 0.5) * 0.3,
+        (Math.random() - 0.5) * 0.3
+      ));
+    } else {
+      // 隨機方向放電
+      const theta = Math.random() * Math.PI * 2;
+      const phi = (Math.random() - 0.3) * Math.PI;
+      endPoint = ARC_ORIGIN.clone().add(new THREE.Vector3(
+        Math.sin(phi) * Math.cos(theta) * arcLength,
+        Math.cos(phi) * arcLength * 0.7,
+        Math.sin(phi) * Math.sin(theta) * arcLength
+      ));
+    }
+
+    const points = midpointDisplacement(ARC_ORIGIN.clone(), endPoint, 5, arcLength * 0.4);
+    const geom = new THREE.BufferGeometry().setFromPoints(points);
+    const mat = new THREE.LineBasicMaterial({
+      color: color, transparent: true, opacity: 0.95,
+      blending: THREE.AdditiveBlending, linewidth: 2
+    });
+    const arc = new THREE.Line(geom, mat);
+    lightningGroup.add(arc);
+
+    // 加上輝光（粗體第二層）
+    const glowMat2 = new THREE.LineBasicMaterial({
+      color: color, transparent: true, opacity: 0.35,
+      blending: THREE.AdditiveBlending
+    });
+    const arcGlow = new THREE.Line(geom, glowMat2);
+    arcGlow.scale.set(1.02, 1.02, 1.02);
+    lightningGroup.add(arcGlow);
+
+    // 隨機分支
+    if (Math.random() < 0.6) {
+      const branchStart = points[Math.floor(points.length * (0.3 + Math.random() * 0.5))];
+      const branchEnd = branchStart.clone().add(new THREE.Vector3(
+        (Math.random() - 0.5) * 2,
+        (Math.random() - 0.5) * 2,
+        (Math.random() - 0.5) * 2
+      ));
+      const bp = midpointDisplacement(branchStart, branchEnd, 3, 0.8);
+      const bGeo = new THREE.BufferGeometry().setFromPoints(bp);
+      const bMat = new THREE.LineBasicMaterial({
+        color: color, transparent: true, opacity: 0.7,
+        blending: THREE.AdditiveBlending
+      });
+      lightningGroup.add(new THREE.Line(bGeo, bMat));
+    }
+  }
+}
+
+/* =========================================================
+   地面拖曳軌道（顯示安全/危險區域）
+   ========================================================= */
+const railGroup = new THREE.Group();
+scene.add(railGroup);
+
+// 主軌道線
+const railGeo = new THREE.BoxGeometry(8, 0.05, 0.4);
+const railMat = new THREE.MeshStandardMaterial({
+  color: 0x1a3a5a, metalness: 0.7, roughness: 0.4,
+  emissive: 0x002244, emissiveIntensity: 0.5
+});
+const rail = new THREE.Mesh(railGeo, railMat);
+rail.position.set(2.5, -0.45, 0);
+railGroup.add(rail);
+
+// 危險區域（靠近線圈端，紅色）
+const dangerZone = new THREE.Mesh(
+  new THREE.PlaneGeometry(2.0, 1.2),
+  new THREE.MeshBasicMaterial({
+    color: 0xff2244, transparent: true, opacity: 0.25,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+  })
+);
+dangerZone.rotation.x = -Math.PI / 2;
+dangerZone.position.set(0, -0.42, 0);
+railGroup.add(dangerZone);
+
+// 安全區域（遠處，綠色）
+const safeZone = new THREE.Mesh(
+  new THREE.PlaneGeometry(2.0, 1.2),
+  new THREE.MeshBasicMaterial({
+    color: 0x00ff66, transparent: true, opacity: 0.18,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+  })
+);
+safeZone.rotation.x = -Math.PI / 2;
+safeZone.position.set(5.5, -0.42, 0);
+railGroup.add(safeZone);
+
+// 拖曳指示箭頭（人物腳下發光環）
+const dragIndicator = new THREE.Mesh(
+  new THREE.RingGeometry(0.5, 0.7, 32),
+  new THREE.MeshBasicMaterial({
+    color: 0x00e5ff, transparent: true, opacity: 0.6,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+  })
+);
+dragIndicator.rotation.x = -Math.PI / 2;
+dragIndicator.position.y = -0.4;
+scene.add(dragIndicator);
+
+/* =========================================================
+   真實人體模型（站立人形，伸手觸碰線圈頂罩）
+   ========================================================= */
+const humanGroup = new THREE.Group();
+// 站在線圈右側，伸出左手朝向頂罩；起始位置為遠處
+humanGroup.position.copy(HUMAN_POS_FAR);
+scene.add(humanGroup);
+
+// === 共用材質 ===
+const skinColor = 0xf4c8a8;
+const bodySkinMat = new THREE.MeshStandardMaterial({
+  color: skinColor, roughness: 0.55, metalness: 0.05,
+  transparent: true, opacity: 0.32  // 更透明，清楚看到電荷在體內
+});
+const handSkinMat = new THREE.MeshStandardMaterial({
+  color: skinColor, roughness: 0.55, metalness: 0.05,
+  transparent: true, opacity: 0.7
+});
+const clothMat = new THREE.MeshStandardMaterial({
+  color: 0x2a3a5a, roughness: 0.85, metalness: 0.0
+});
+
+// === 頭部 ===
+const head = new THREE.Mesh(
+  new THREE.SphereGeometry(0.42, 32, 24),
+  handSkinMat
+);
+head.position.y = 5.7;
+head.scale.set(0.85, 1.05, 0.9);
+humanGroup.add(head);
+
+// 頸部
+const neck = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.16, 0.2, 0.3, 16),
+  handSkinMat
+);
+neck.position.y = 5.2;
+humanGroup.add(neck);
+
+// === 軀幹（胸膛 + 腹部）===
+const chest = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.65, 0.55, 1.4, 24),
+  bodySkinMat
+);
+chest.position.y = 4.3;
+humanGroup.add(chest);
+
+const abdomen = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.55, 0.5, 0.9, 24),
+  bodySkinMat
+);
+abdomen.position.y = 3.15;
+humanGroup.add(abdomen);
+
+// 衣服（褲子，遮腿）
+const pants = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.5, 0.4, 0.4, 24),
+  clothMat
+);
+pants.position.y = 2.55;
+humanGroup.add(pants);
+
+// === 雙腿 ===
+function makeLeg(xOff) {
+  const leg = new THREE.Group();
+  const thigh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.18, 1.3, 16),
+    clothMat
+  );
+  thigh.position.y = -0.65;
+  leg.add(thigh);
+  const calf = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.17, 0.13, 1.3, 16),
+    handSkinMat
+  );
+  calf.position.y = -1.95;
+  leg.add(calf);
+  const foot = new THREE.Mesh(
+    new THREE.BoxGeometry(0.25, 0.18, 0.45),
+    new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.7 })
+  );
+  foot.position.set(0, -2.7, 0.08);
+  leg.add(foot);
+  leg.position.set(xOff, 2.35, 0);
+  return leg;
+}
+humanGroup.add(makeLeg(-0.22));
+humanGroup.add(makeLeg(0.22));
+
+// === 心臟（暴露於半透明軀幹內）===
+const heart = new THREE.Mesh(
+  new THREE.SphereGeometry(0.22, 24, 24),
+  new THREE.MeshStandardMaterial({
+    color: 0xcc1133, emissive: 0x661122, emissiveIntensity: 0.6,
+    roughness: 0.4, metalness: 0.1
+  })
+);
+heart.position.set(-0.12, 4.45, 0.15); // 偏左胸
+heart.scale.set(1.1, 1.0, 0.9);
+humanGroup.add(heart);
+
+// 心臟外發光暈
+const heartGlowMat = new THREE.MeshBasicMaterial({
+  color: 0xff3344, transparent: true, opacity: 0.3,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+const heartGlow = new THREE.Mesh(
+  new THREE.SphereGeometry(0.42, 24, 24),
+  heartGlowMat
+);
+heartGlow.position.copy(heart.position);
+humanGroup.add(heartGlow);
+
+// === 右手臂（垂於體側）===
+function makeRightArm() {
+  const arm = new THREE.Group();
+  const shoulder = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 16, 16), handSkinMat
+  );
+  arm.add(shoulder);
+  const upper = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.14, 1.1, 16), handSkinMat
+  );
+  upper.position.y = -0.6;
+  arm.add(upper);
+  const elbow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 16, 16), handSkinMat
+  );
+  elbow.position.y = -1.15;
+  arm.add(elbow);
+  const fore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.13, 0.11, 1.0, 16), handSkinMat
+  );
+  fore.position.y = -1.7;
+  arm.add(fore);
+  const fist = new THREE.Mesh(
+    new THREE.SphereGeometry(0.17, 16, 16), handSkinMat
+  );
+  fist.position.y = -2.25;
+  fist.scale.set(1, 1.2, 0.9);
+  arm.add(fist);
+  arm.position.set(0.7, 4.85, 0);
+  return arm;
+}
+humanGroup.add(makeRightArm());
+
+// === 左手臂（伸出朝向特斯拉線圈，最重要）===
+const leftArmGroup = new THREE.Group();
+leftArmGroup.position.set(-0.7, 4.85, 0); // 左肩位置
+humanGroup.add(leftArmGroup);
+
+// 路徑追蹤點：用於後續電流粒子流動 (世界座標 by group local)
+// 設定左手臂向 -X 方向伸直（指向線圈）
+const ARM_PATH_LOCAL = []; // local in humanGroup
+
+// 左肩
+const lShoulder = new THREE.Mesh(
+  new THREE.SphereGeometry(0.24, 16, 16), handSkinMat
+);
+leftArmGroup.add(lShoulder);
+
+// 上臂（從肩往 -X 延伸）
+const upperArm = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.17, 0.15, 1.1, 16), handSkinMat
+);
+upperArm.rotation.z = Math.PI / 2;
+upperArm.position.x = -0.6;
+leftArmGroup.add(upperArm);
+
+// 手肘
+const lElbow = new THREE.Mesh(
+  new THREE.SphereGeometry(0.15, 16, 16), handSkinMat
+);
+lElbow.position.x = -1.2;
+leftArmGroup.add(lElbow);
+
+// 前臂
+const foreArm = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.14, 0.12, 1.0, 16), handSkinMat
+);
+foreArm.rotation.z = Math.PI / 2;
+foreArm.position.x = -1.75;
+leftArmGroup.add(foreArm);
+
+// 手腕
+const wrist = new THREE.Mesh(
+  new THREE.SphereGeometry(0.13, 16, 16), handSkinMat
+);
+wrist.position.x = -2.3;
+leftArmGroup.add(wrist);
+
+// 手掌
+const palm = new THREE.Mesh(
+  new THREE.BoxGeometry(0.45, 0.32, 0.12),
+  handSkinMat
+);
+palm.position.x = -2.6;
+leftArmGroup.add(palm);
+
+// 五指（食指最長伸出，姆指略偏）
+function makeFinger(baseX, baseY, baseZ, length, angle) {
+  const f = new THREE.Group();
+  const seg1 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045, 0.04, length * 0.4, 10), handSkinMat
+  );
+  seg1.rotation.z = Math.PI / 2;
+  seg1.position.x = -length * 0.2;
+  f.add(seg1);
+  const k1 = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 10), handSkinMat);
+  k1.position.x = -length * 0.4;
+  f.add(k1);
+  const seg2 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.04, 0.035, length * 0.35, 10), handSkinMat
+  );
+  seg2.rotation.z = Math.PI / 2;
+  seg2.position.x = -length * 0.575;
+  f.add(seg2);
+  const k2 = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), handSkinMat);
+  k2.position.x = -length * 0.75;
+  f.add(k2);
+  const seg3 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.025, length * 0.25, 10), handSkinMat
+  );
+  seg3.rotation.z = Math.PI / 2;
+  seg3.position.x = -length * 0.875;
+  f.add(seg3);
+  // 指尖
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), handSkinMat);
+  tip.position.x = -length;
+  f.add(tip);
+  f.position.set(baseX, baseY, baseZ);
+  f.rotation.y = angle;
+  return f;
+}
+// 食指（伸最長，作為觸碰點）
+const indexFinger = makeFinger(-2.8, 0, 0, 0.5, 0);
+leftArmGroup.add(indexFinger);
+// 中指、無名指、小指（微彎）
+leftArmGroup.add(makeFinger(-2.8, 0, 0.1,  0.45, 0.08));
+leftArmGroup.add(makeFinger(-2.8, 0, -0.1, 0.42, -0.08));
+leftArmGroup.add(makeFinger(-2.8, 0, -0.18, 0.38, -0.15));
+// 姆指
+const thumb = makeFinger(-2.7, -0.1, 0.18, 0.32, 0.6);
+leftArmGroup.add(thumb);
+
+// === 電流路徑（指尖 → 手 → 手腕 → 前臂 → 手肘 → 上臂 → 肩 → 軀幹 → 心臟）===
+// 座標為 humanGroup 的 local 空間
+// leftArmGroup 位於 (-0.7, 4.85, 0)，所以手指尖在 humanGroup local 約 (-0.7 + (-3.3), 4.85, 0) = (-4.0, 4.85, 0)
+const CURRENT_PATH = [
+  new THREE.Vector3(-4.0, 4.85, 0),    // 指尖（接觸點）
+  new THREE.Vector3(-3.5, 4.85, 0),    // 手掌
+  new THREE.Vector3(-3.0, 4.85, 0),    // 手腕
+  new THREE.Vector3(-2.45, 4.85, 0),   // 前臂中
+  new THREE.Vector3(-1.9, 4.85, 0),    // 手肘
+  new THREE.Vector3(-1.3, 4.85, 0),    // 上臂中
+  new THREE.Vector3(-0.7, 4.85, 0),    // 左肩
+  new THREE.Vector3(-0.4, 4.65, 0.05), // 鎖骨
+  new THREE.Vector3(-0.2, 4.5, 0.1),   // 胸腔入口
+  new THREE.Vector3(-0.12, 4.45, 0.15) // 心臟
+];
+const CURRENT_PATH_CURVE = new THREE.CatmullRomCurve3(CURRENT_PATH);
+
+// 視覺化路徑線（debug + 教學用發光線）
+const pathGeo = new THREE.BufferGeometry().setFromPoints(
+  CURRENT_PATH_CURVE.getPoints(100)
+);
+const pathLineMat = new THREE.LineBasicMaterial({
+  color: 0x00ffaa, transparent: true, opacity: 0.0,
+  blending: THREE.AdditiveBlending
+});
+const pathLine = new THREE.Line(pathGeo, pathLineMat);
+humanGroup.add(pathLine);
+
+// === 電流粒子（沿路徑流動，帶拖尾）===
+const currentParticles = [];
+const PARTICLE_COUNT = 50;
+const TRAIL_LENGTH = 6;
+const pGeo = new THREE.SphereGeometry(0.09, 10, 10);
+const trailGeo = new THREE.SphereGeometry(0.06, 8, 8);
+for (let i = 0; i < PARTICLE_COUNT; i++) {
+  const m = new THREE.MeshBasicMaterial({
+    color: 0xffee00, transparent: true, opacity: 1.0,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const p = new THREE.Mesh(pGeo, m);
+  // 拖尾球（多個遞減大小的球）
+  const trail = [];
+  for (let j = 0; j < TRAIL_LENGTH; j++) {
+    const tm = new THREE.MeshBasicMaterial({
+      color: 0xffee00, transparent: true,
+      opacity: 0.6 * (1 - j / TRAIL_LENGTH),
+      blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const t = new THREE.Mesh(trailGeo, tm);
+    const s = 1 - j / TRAIL_LENGTH * 0.7;
+    t.scale.setScalar(s);
+    humanGroup.add(t);
+    trail.push({ mesh: t, history: new THREE.Vector3() });
+  }
+  p.userData = {
+    t: Math.random(),
+    speed: 0.25 + Math.random() * 0.35,
+    twist: Math.random() * Math.PI * 2,
+    history: [],   // 過去位置紀錄
+    trail: trail,
+    hitHeart: false,
+  };
+  humanGroup.add(p);
+  currentParticles.push(p);
+}
+
+// =========================================================
+// 趨膚效應主視覺：手臂「電流管套」與「截面光環」
+// =========================================================
+
+// 製作流動條紋紋理（沿手臂方向掃動）
+function makeFlowTexture(colorRgba, stripeCount, width) {
+  const cv = document.createElement('canvas');
+  cv.width = width || 512; cv.height = 32;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, 32);
+  const segW = cv.width / stripeCount;
+  for (let i = 0; i < stripeCount; i++) {
+    const x = i * segW;
+    const grad = ctx.createLinearGradient(x, 0, x + segW, 0);
+    grad.addColorStop(0,    'rgba(0,0,0,0)');
+    grad.addColorStop(0.4,  colorRgba);
+    grad.addColorStop(0.5,  colorRgba.replace(/[\d.]+\)$/, '1.0)'));
+    grad.addColorStop(0.6,  colorRgba);
+    grad.addColorStop(1,    'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, 0, segW, 32);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+// 手臂段路徑（指尖 → 左肩，共 7 個關鍵點）
+const ARM_PATH_POINTS = CURRENT_PATH.slice(0, 7);
+const armCurve = new THREE.CatmullRomCurve3(ARM_PATH_POINTS);
+
+// === 【高頻】手臂外層光鞘 — 電流只走表皮的視覺證據 ===
+const sheathTex = makeFlowTexture('rgba(0,200,255,0.6)', 7);
+const sheathMat = new THREE.MeshBasicMaterial({
+  map: sheathTex, color: 0x66ffff,
+  transparent: true, opacity: 0.0,
+  blending: THREE.AdditiveBlending,
+  side: THREE.DoubleSide, depthWrite: false
+});
+const armSheath = new THREE.Mesh(
+  new THREE.TubeGeometry(armCurve, 100, 0.21, 24, false),
+  sheathMat
+);
+humanGroup.add(armSheath);
+
+// 第二層更外、更薄的光鞘（強化發光感）
+const sheathOuterMat = new THREE.MeshBasicMaterial({
+  map: sheathTex.clone(), color: 0x00e5ff,
+  transparent: true, opacity: 0.0,
+  blending: THREE.AdditiveBlending,
+  side: THREE.DoubleSide, depthWrite: false
+});
+sheathOuterMat.map.wrapS = THREE.RepeatWrapping;
+const armSheathOuter = new THREE.Mesh(
+  new THREE.TubeGeometry(armCurve, 100, 0.28, 24, false),
+  sheathOuterMat
+);
+humanGroup.add(armSheathOuter);
+
+// === 【低頻】手臂內芯紅色血流 — 電流穿過內部 ===
+const coreTex = makeFlowTexture('rgba(255,60,30,0.85)', 6);
+const coreMat = new THREE.MeshBasicMaterial({
+  map: coreTex, color: 0xff4422,
+  transparent: true, opacity: 0.0,
+  blending: THREE.AdditiveBlending,
+  side: THREE.DoubleSide, depthWrite: false
+});
+const armCore = new THREE.Mesh(
+  new THREE.TubeGeometry(armCurve, 100, 0.09, 14, false),
+  coreMat
+);
+humanGroup.add(armCore);
+
+// === 【低頻】胸腔內紅色管道 — 從肩延伸到心臟 ===
+const CHEST_PATH = CURRENT_PATH.slice(6); // 肩 → 鎖骨 → 胸腔 → 心臟
+const chestCurve = new THREE.CatmullRomCurve3(CHEST_PATH);
+const chestTex = makeFlowTexture('rgba(255,40,40,0.9)', 4);
+const chestMat = new THREE.MeshBasicMaterial({
+  map: chestTex, color: 0xff3322,
+  transparent: true, opacity: 0.0,
+  blending: THREE.AdditiveBlending,
+  side: THREE.DoubleSide, depthWrite: false
+});
+const chestTube = new THREE.Mesh(
+  new THREE.TubeGeometry(chestCurve, 60, 0.1, 14, false),
+  chestMat
+);
+humanGroup.add(chestTube);
+
+// === 截面光環/光盤對比 — 沿手臂 4 處顯示「電流分布截面」 ===
+// 高頻：只有外緣光環（中空）；低頻：實心光盤
+const CROSS_SECTION_INDICES = [1, 2, 3, 4]; // 手掌、手腕、前臂、手肘
+const crossSections = [];
+CROSS_SECTION_INDICES.forEach(idx => {
+  const pos = CURRENT_PATH[idx];
+
+  // 高頻環（中空，僅外緣亮）
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.18, 0.24, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0x00e5ff, transparent: true, opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide, depthWrite: false
+    })
+  );
+  ring.position.copy(pos);
+  ring.rotation.y = Math.PI / 2; // 法線朝 +X，垂直於手臂
+  humanGroup.add(ring);
+
+  // 低頻盤（實心）
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(0.2, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xff3322, transparent: true, opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide, depthWrite: false
+    })
+  );
+  disc.position.copy(pos);
+  disc.rotation.y = Math.PI / 2;
+  humanGroup.add(disc);
+
+  crossSections.push({ ring, disc, pos: pos.clone(), phase: idx * 0.5 });
+});
+
+// === 心臟衝擊光環（低頻電荷到達時爆閃）===
+const heartImpactRings = [];
+for (let i = 0; i < 3; i++) {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.25, 0.32, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xff2244, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide, depthWrite: false
+    })
+  );
+  ring.position.copy(heart.position);
+  ring.userData = { life: 0, delay: i * 0.15 };
+  humanGroup.add(ring);
+  heartImpactRings.push(ring);
+}
+
+// 心臟周圍電擊閃光（小型隨機弧線）
+const heartArcGroup = new THREE.Group();
+humanGroup.add(heartArcGroup);
+
+// === 高頻電荷被屏障反彈的火花 ===
+const wristSparks = [];
+for (let i = 0; i < 20; i++) {
+  const s = new THREE.Mesh(
+    new THREE.SphereGeometry(0.04, 6, 6),
+    new THREE.MeshBasicMaterial({
+      color: 0x66ffcc, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  s.userData = {
+    vel: new THREE.Vector3(),
+    life: 0,
+  };
+  humanGroup.add(s);
+  wristSparks.push(s);
+}
+
+// === 標籤 ===
+function makeLabel(text, color, x, y, z, scaleX) {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 64;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(2, 2, 252, 60);
+  ctx.font = 'bold 26px Microsoft JhengHei';
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 32);
+  const tex = new THREE.CanvasTexture(cv);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  spr.scale.set(scaleX || 1.4, (scaleX || 1.4) * 0.25, 1);
+  spr.position.set(x, y, z);
+  return spr;
+}
+const heartLabel = makeLabel('❤ 心臟', '#ff6688', -0.12, 5.1, 0.5, 1.2);
+humanGroup.add(heartLabel);
+const handLabel = makeLabel('觸碰點', '#ffee00', -4.0, 5.4, 0, 1.0);
+humanGroup.add(handLabel);
+
+// 危險路徑顯示（紅色虛線，低頻才出現）
+const dangerPathMat = new THREE.LineDashedMaterial({
+  color: 0xff2200, dashSize: 0.1, gapSize: 0.08,
+  transparent: true, opacity: 0.0, linewidth: 2
+});
+const dangerPath = new THREE.Line(pathGeo, dangerPathMat);
+dangerPath.computeLineDistances();
+humanGroup.add(dangerPath);
+
+// 安全屏障（高頻時手腕處出現綠光屏障，阻止電流深入）
+const barrierMat = new THREE.MeshBasicMaterial({
+  color: 0x00ff88, transparent: true, opacity: 0.0,
+  blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+});
+const barrier = new THREE.Mesh(
+  new THREE.RingGeometry(0.15, 0.35, 32),
+  barrierMat
+);
+barrier.position.set(-3.0, 4.85, 0);
+barrier.rotation.y = Math.PI / 2;
+humanGroup.add(barrier);
+
+// 保留舊變數名供後續引用（避免大改動）
+const fingerGroup = humanGroup;
+const bone = heart;
+const coreGlowMat = heartGlowMat;
+
+/* =========================================================
+   UI 更新
+   ========================================================= */
+const elVoltage = document.getElementById('voltage');
+const elFrequency = document.getElementById('frequency');
+const elVoltageVal = document.getElementById('voltage-val');
+const elFreqVal = document.getElementById('freq-val');
+const elInfoStatus = document.getElementById('info-status');
+const elInfoContent = document.getElementById('info-content');
+const elViewToggle = document.getElementById('view-toggle');
+const elDistDisplay = document.getElementById('dist-display');
+const elHeartHits = document.getElementById('heart-hits');
+const elBtnLow = document.getElementById('btn-low');
+const elBtnHigh = document.getElementById('btn-high');
+const elAlert = document.getElementById('alert-overlay');
+
+function freqSliderToHz(val) {
+  // 0~30  → 50Hz~100Hz (低頻)
+  // 30~60 → 過渡(視為低頻警示)
+  // 60~100→ 100kHz~500kHz (高頻)
+  if (val < 30) return 50 + (val / 30) * 50;
+  if (val < 60) return 100 + ((val - 30) / 30) * 900; // 100~1000 Hz
+  return 100000 + ((val - 60) / 40) * 400000;
+}
+function fmtHz(hz) {
+  if (hz >= 1000) return (hz / 1000).toFixed(0) + ' kHz';
+  return hz.toFixed(0) + ' Hz';
+}
+
+function updateMode() {
+  const hz = freqSliderToHz(STATE.frequency);
+  const isHighFreq = hz >= 50000;
+  const prevMode = STATE.mode;
+  STATE.mode = isHighFreq ? 'high' : 'low';
+  elFreqVal.textContent = fmtHz(hz);
+
+  elBtnLow.classList.toggle('active-low', !isHighFreq);
+  elBtnHigh.classList.toggle('active-high', isHighFreq);
+
+  // 模式切換時重置心臟受擊計數，方便對比
+  if (prevMode !== STATE.mode) heartHitCount = 0;
+
+  updateInfoPanel();
+  updateFingerVisuals();
+}
+
+function updateInfoPanel() {
+  const touching = STATE.touching;
+  if (STATE.mode === 'low') {
+    elInfoStatus.className = touching ? 'danger' : 'safe';
+    elInfoStatus.innerHTML = touching
+      ? '⚠ 危險！低頻交流電將穿透內臟致命！'
+      : '低頻模式 — 請勿觸碰';
+    elInfoContent.innerHTML = `
+      <h3>低頻交流電（50Hz - 100Hz）</h3>
+      <p>市電與低頻電流的振盪速度<span class="highlight">非常慢</span>，電流可以充分滲透到人體導體的<span class="highlight">深層組織</span>。</p>
+      <h3>對人體的影響</h3>
+      <p>• 電流會通過<span class="highlight">血液、肌肉、神經與心臟</span>。</p>
+      <p>• 干擾<span class="highlight">竇房結電訊號</span>，引發<span class="highlight">心室顫動</span>。</p>
+      <p>• 僅需 <span class="highlight">50 mA</span> 即可致命。</p>
+      <h3>物理原理</h3>
+      <p>低頻時電磁波波長極長（6000 km @ 50Hz），電流分布<span class="highlight">均勻穿透</span>整個導體截面。</p>
+    `;
+    if (touching) elAlert.classList.add('active');
+  } else {
+    elInfoStatus.className = 'safe';
+    elInfoStatus.innerHTML = touching
+      ? '✓ 安全！高頻電流僅走表皮，神經無法感知！'
+      : '高頻模式 — 安全演示';
+    elInfoContent.innerHTML = `
+      <h3>高頻交流電（300 kHz）</h3>
+      <p>特斯拉線圈產生的高頻電流，振盪速度<span class="highlight">每秒數十萬次</span>。</p>
+      <h3>趨膚效應 Skin Effect</h3>
+      <p>頻率越高，電流越傾向集中在導體<span class="highlight">最外層表面</span>流動。</p>
+      <p>公式：趨膚深度 δ = √(2ρ / ωμ)</p>
+      <p>頻率 f 越大 → ω 越大 → δ 越<span class="highlight">小</span>。</p>
+      <h3>為何安全？</h3>
+      <p>• 電流只在<span class="highlight">皮膚表層</span>（<1mm）流過。</p>
+      <p>• <span class="highlight">不會碰到神經、心臟、肌肉</span>。</p>
+      <p>• 神經對 >20kHz 的訊號<span class="highlight">無法反應</span>。</p>
+      <p>• 因此即使電壓高達數十萬伏特，人體仍可安全觸碰！</p>
+    `;
+    elAlert.classList.remove('active');
+  }
+}
+
+function updateFingerVisuals() {
+  if (STATE.mode === 'low') {
+    // 低頻：黃→紅電流，會走完整路徑直達心臟
+    currentParticles.forEach(p => {
+      p.material.color.setHex(STATE.touching ? 0xff3300 : 0xffdd00);
+    });
+    // 心臟發紅光警報
+    heart.material.emissive = new THREE.Color(STATE.touching ? 0xff0000 : 0x661122);
+    heart.material.emissiveIntensity = STATE.touching ? 1.5 : 0.6;
+    heartGlowMat.color.setHex(0xff2244);
+    heartGlowMat.opacity = STATE.touching ? 0.7 : 0.3;
+    // 顯示危險路徑紅虛線
+    dangerPathMat.opacity = STATE.touching ? 0.9 : 0;
+    pathLineMat.opacity = 0;
+    // 收起安全屏障
+    barrierMat.opacity = 0;
+  } else {
+    // 高頻：藍色電流，只在手部表皮，到不了心臟
+    currentParticles.forEach(p => {
+      p.material.color.setHex(STATE.touching ? 0x66ddff : 0x88ccff);
+    });
+    // 心臟安全（綠光）
+    heart.material.emissive = new THREE.Color(0x003322);
+    heart.material.emissiveIntensity = 0.4;
+    heartGlowMat.color.setHex(0x00ff66);
+    heartGlowMat.opacity = STATE.touching ? 0.5 : 0.2;
+    // 隱藏危險路徑，顯示安全屏障
+    dangerPathMat.opacity = 0;
+    pathLineMat.opacity = 0;
+    barrierMat.opacity = STATE.touching ? 0.7 : 0.3;
+  }
+}
+
+/* ---------- 控制事件 ---------- */
+elVoltage.addEventListener('input', e => {
+  STATE.voltage = parseFloat(e.target.value);
+  elVoltageVal.textContent = STATE.voltage.toFixed(0) + ' kV';
+});
+elFrequency.addEventListener('input', e => {
+  STATE.frequency = parseFloat(e.target.value);
+  updateMode();
+});
+elBtnLow.addEventListener('click', () => {
+  elFrequency.value = 10; STATE.frequency = 10; updateMode();
+});
+elBtnHigh.addEventListener('click', () => {
+  elFrequency.value = 90; STATE.frequency = 90; updateMode();
+});
+// 心臟受擊計數
+let heartHitCount = 0;
+
+// 觸發心臟衝擊光環（低頻電荷抵達時）
+function triggerHeartImpact() {
+  const ring = heartImpactRings.find(r => r.userData.life <= 0);
+  if (ring) {
+    ring.userData.life = 1.0;
+    ring.material.opacity = 0.9;
+    ring.scale.setScalar(1);
+  }
+}
+
+// 噴出手腕屏障火花（高頻電荷被反彈時）
+function spawnWristSpark() {
+  const s = wristSparks.find(sp => sp.userData.life <= 0);
+  if (s) {
+    s.position.set(-3.0, 4.85, 0);
+    s.userData.vel.set(
+      0.5 + Math.random() * 0.8,   // 向外噴
+      (Math.random() - 0.3) * 1.5,
+      (Math.random() - 0.5) * 1.0
+    );
+    s.userData.life = 1.0;
+    s.material.opacity = 0.9;
+  }
+}
+elViewToggle.addEventListener('click', () => {
+  if (STATE.view === 'coil') {
+    STATE.view = 'finger';
+    elViewToggle.innerHTML = '<i class="fa-solid fa-magnifying-glass-minus"></i> 返回全景視圖';
+    // 聚焦於人體上半身 (心臟 + 手臂)
+    animateCamera(new THREE.Vector3(2, 5.2, 6), new THREE.Vector3(1, 4.7, 0));
+  } else {
+    STATE.view = 'coil';
+    elViewToggle.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> 聚焦人體視角';
+    animateCamera(new THREE.Vector3(8, 6, 14), new THREE.Vector3(0, 3, 0));
+  }
+});
+
+/* ---------- 鏡頭過渡 ---------- */
+let camAnim = null;
+function animateCamera(targetPos, targetLook) {
+  camAnim = {
+    startPos: camera.position.clone(),
+    startLook: controls.target.clone(),
+    endPos: targetPos, endLook: targetLook,
+    t: 0
+  };
+}
+function updateCameraAnim(dt) {
+  if (!camAnim) return;
+  camAnim.t = Math.min(1, camAnim.t + dt * 1.2);
+  const ease = 1 - Math.pow(1 - camAnim.t, 3);
+  camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+  controls.target.lerpVectors(camAnim.startLook, camAnim.endLook, ease);
+  if (camAnim.t >= 1) camAnim = null;
+}
+
+/* ---------- 滑鼠 3D 投射與拖曳人體 ---------- */
+const raycaster = new THREE.Raycaster();
+const mouseNDC = new THREE.Vector2();
+const targetPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.5);
+
+// 人體可拖曳的包圍盒（透明 mesh 作為點擊目標）
+const dragHitbox = new THREE.Mesh(
+  new THREE.BoxGeometry(2.5, 6, 1.5),
+  new THREE.MeshBasicMaterial({ visible: false, transparent: true, opacity: 0 })
+);
+dragHitbox.position.y = 3;
+humanGroup.add(dragHitbox);
+
+let isDraggingHuman = false;
+let dragOffsetX = 0;
+
+function updateMouseNDC(e) {
+  const cx = e.touches ? e.touches[0].clientX : e.clientX;
+  const cy = e.touches ? e.touches[0].clientY : e.clientY;
+  mouseNDC.x = (cx / window.innerWidth) * 2 - 1;
+  mouseNDC.y = -(cy / window.innerHeight) * 2 + 1;
+}
+
+canvas.addEventListener('pointermove', e => {
+  updateMouseNDC(e);
+  raycaster.setFromCamera(mouseNDC, camera);
+
+  // 偵測 hover 在人體上 → 改變游標
+  if (!isDraggingHuman) {
+    const hits = raycaster.intersectObject(dragHitbox);
+    canvas.style.cursor = hits.length > 0 ? 'grab' : 'default';
+  }
+
+  // 拖曳中：依據地面交點計算人體 x 位置
+  if (isDraggingHuman) {
+    const intersect = new THREE.Vector3();
+    raycaster.ray.intersectPlane(groundPlane, intersect);
+    if (intersect) {
+      let newX = intersect.x + dragOffsetX;
+      newX = Math.max(HUMAN_POS_NEAR.x, Math.min(HUMAN_POS_FAR.x + 1, newX));
+      // 反推 humanProgress
+      STATE.humanProgress = 1 - (newX - HUMAN_POS_NEAR.x) /
+                                (HUMAN_POS_FAR.x - HUMAN_POS_NEAR.x);
+      STATE.humanProgress = Math.max(0, Math.min(1, STATE.humanProgress));
+      STATE.approaching = STATE.humanProgress > 0.5;
+    }
+  }
+
+  // 更新滑鼠 3D 投射（給雷電用）
+  const intersect = new THREE.Vector3();
+  raycaster.ray.intersectPlane(targetPlane, intersect);
+  if (intersect) {
+    intersect.x = Math.max(-2, Math.min(6, intersect.x));
+    intersect.y = Math.max(0, Math.min(8, intersect.y));
+    intersect.z = Math.max(-3, Math.min(3, intersect.z));
+    STATE.mouse3D.copy(intersect);
+  }
+});
+
+canvas.addEventListener('pointerdown', e => {
+  updateMouseNDC(e);
+  raycaster.setFromCamera(mouseNDC, camera);
+  const hits = raycaster.intersectObject(dragHitbox);
+  if (hits.length > 0) {
+    isDraggingHuman = true;
+    controls.enabled = false;     // 暫停軌道控制
+    canvas.style.cursor = 'grabbing';
+    // 計算偏移量，讓拖曳時人體不會「跳」到滑鼠位置
+    const intersect = new THREE.Vector3();
+    raycaster.ray.intersectPlane(groundPlane, intersect);
+    if (intersect) dragOffsetX = humanGroup.position.x - intersect.x;
+  }
+});
+
+canvas.addEventListener('pointerup', () => {
+  if (isDraggingHuman) {
+    isDraggingHuman = false;
+    controls.enabled = true;
+    canvas.style.cursor = 'default';
+  }
+});
+canvas.addEventListener('pointerleave', () => {
+  if (isDraggingHuman) {
+    isDraggingHuman = false;
+    controls.enabled = true;
+    canvas.style.cursor = 'default';
+  }
+});
+
+/* =========================================================
+   主動畫迴圈
+   ========================================================= */
+let lastTime = 0;
+let lightningTimer = 0;
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  controls.update();
+  updateCameraAnim(dt);
+
+  // === 人體位置控制（拖曳直接覆寫 / 否則保持當前位置）===
+  const breathY = Math.sin(now * 0.001) * 0.04;
+  // 從 humanProgress 計算 x 位置
+  humanGroup.position.x = HUMAN_POS_FAR.x +
+    (HUMAN_POS_NEAR.x - HUMAN_POS_FAR.x) * STATE.humanProgress;
+  humanGroup.position.y = breathY;
+
+  // 拖曳時人體微微傾斜（表示被拖動）
+  if (isDraggingHuman) {
+    humanGroup.rotation.z = Math.sin(now * 0.008) * 0.04;
+  } else {
+    humanGroup.rotation.z *= 0.9;
+  }
+
+  // 腳下指示環跟隨人體
+  dragIndicator.position.x = humanGroup.position.x;
+  dragIndicator.scale.setScalar(1 + 0.15 * Math.sin(now * 0.005));
+  dragIndicator.material.color.setHex(
+    STATE.humanProgress > 0.5
+      ? (STATE.mode === 'low' ? 0xff2244 : 0x00ff88)
+      : 0x00e5ff
+  );
+
+  // 更新距離顯示
+  if (elDistDisplay) {
+    const distLabel = STATE.humanProgress > 0.85 ? '接觸！' :
+                      STATE.humanProgress > 0.5  ? '危險近距' :
+                      STATE.humanProgress > 0.2  ? '中等距離' : '安全遠離';
+    elDistDisplay.textContent = distLabel;
+    elDistDisplay.style.color = STATE.humanProgress > 0.5 ? '#ff6688' : '#00e5ff';
+  }
+  if (elHeartHits) {
+    elHeartHits.textContent = heartHitCount;
+  }
+
+  // 食指尖位置追蹤
+  updateFingertipWorld();
+
+  // 觸摸狀態：靠近度 > 0.85 視為觸碰
+  const newTouching = STATE.humanProgress > 0.85;
+  if (newTouching !== STATE.touching) {
+    STATE.touching = newTouching;
+    updateInfoPanel();
+    updateFingerVisuals();
+  }
+
+  // 雷電更新頻率：高電壓更密集
+  lightningTimer += dt;
+  const updateInterval = 0.05 + (1 - STATE.voltage / 100) * 0.1;
+  if (lightningTimer >= updateInterval) {
+    lightningTimer = 0;
+    generateLightning();
+  }
+
+  // 頂罩發光呼吸
+  const breath = 0.5 + 0.5 * Math.sin(now * 0.003);
+  glowMat.opacity = 0.06 + 0.08 * breath * (STATE.voltage / 100);
+  glowMat.color.copy(getArcColor());
+
+  // 次級線圈頂部紅暈（充電感）
+  topGlow.scale.setScalar(1 + 0.1 * breath);
+
+  // 線圈整體旋轉（微微）
+  coilGroup.rotation.y += dt * 0.05;
+
+  // 警報遮罩
+  if (STATE.touching && STATE.mode === 'low') {
+    elAlert.classList.add('active');
+  } else {
+    elAlert.classList.remove('active');
+  }
+
+  // === 趨膚效應主視覺：光鞘 / 內芯 / 截面 ===
+  const showSkin = STATE.touching && STATE.mode === 'high';
+  const showCore = STATE.touching && STATE.mode === 'low';
+
+  // 高頻：外層光鞘亮起，紋理向指尖反方向流動（從肩流向指尖 = 電流回流方向）
+  const sheathPulse = 0.55 + 0.15 * Math.sin(now * 0.008);
+  sheathMat.opacity = showSkin ? sheathPulse : 0;
+  sheathOuterMat.opacity = showSkin ? sheathPulse * 0.55 : 0;
+  if (showSkin) {
+    sheathTex.offset.x -= dt * 0.9;
+    sheathOuterMat.map.offset.x -= dt * 1.3;
+  }
+
+  // 低頻：內芯紅光、胸腔管亮起
+  const corePulse = 0.75 + 0.2 * Math.sin(now * 0.015);
+  coreMat.opacity = showCore ? corePulse : 0;
+  chestMat.opacity = showCore ? corePulse * 0.9 : 0;
+  if (showCore) {
+    coreTex.offset.x -= dt * 0.7;
+    chestTex.offset.x -= dt * 0.6;
+  }
+
+  // 截面光環/光盤：四段對比演示
+  crossSections.forEach(cs => {
+    const pulse = 0.7 + 0.3 * Math.sin(now * 0.006 + cs.phase);
+    if (showSkin) {
+      cs.ring.material.opacity = pulse;
+      cs.disc.material.opacity = 0;
+      cs.ring.scale.setScalar(1 + 0.08 * Math.sin(now * 0.01 + cs.phase));
+    } else if (showCore) {
+      cs.disc.material.opacity = pulse * 0.85;
+      cs.ring.material.opacity = 0;
+      cs.disc.scale.setScalar(1 + 0.05 * Math.sin(now * 0.015 + cs.phase));
+    } else {
+      cs.ring.material.opacity = 0;
+      cs.disc.material.opacity = 0;
+    }
+  });
+
+  // === 人體電流流動動畫（含拖尾 + 心臟衝擊）===
+  const showCurrent = STATE.touching;
+  const particleColor = STATE.mode === 'low' ? 0xff3322 : 0x44ccff;
+  currentParticles.forEach(p => {
+    const ud = p.userData;
+    if (!showCurrent) {
+      p.visible = false;
+      ud.trail.forEach(t => t.mesh.visible = false);
+      ud.hitHeart = false;
+      return;
+    }
+    p.visible = true;
+    ud.trail.forEach(t => t.mesh.visible = true);
+
+    // 路徑進度推進
+    ud.t += dt * ud.speed * (STATE.mode === 'high' ? 1.6 : 1.0);
+
+    const tMax = STATE.mode === 'high' ? 0.28 : 1.0;
+    if (ud.t > tMax) {
+      // 高頻：到屏障處噴出火花
+      if (STATE.mode === 'high') spawnWristSpark();
+      ud.t = 0;
+      ud.hitHeart = false;
+    }
+
+    // 取得路徑位置
+    const pos = CURRENT_PATH_CURVE.getPoint(ud.t);
+
+    if (STATE.mode === 'high') {
+      // 趨膚效應：環繞手臂表皮螺旋流動
+      ud.twist += dt * 8;
+      const tangent = CURRENT_PATH_CURVE.getTangent(ud.t).normalize();
+      const up = new THREE.Vector3(0, 1, 0);
+      const right = new THREE.Vector3().crossVectors(tangent, up).normalize();
+      const normal = new THREE.Vector3().crossVectors(right, tangent).normalize();
+      const armRadius = 0.13 + ud.t * 0.08;
+      pos.add(right.multiplyScalar(Math.cos(ud.twist) * armRadius));
+      pos.add(normal.multiplyScalar(Math.sin(ud.twist) * armRadius));
+    } else {
+      // 低頻：粒子沿路徑核心流動
+      pos.x += (Math.random() - 0.5) * 0.06;
+      pos.y += (Math.random() - 0.5) * 0.06;
+      pos.z += (Math.random() - 0.5) * 0.06;
+    }
+
+    p.position.copy(pos);
+    p.material.color.setHex(particleColor);
+    p.material.opacity = 0.85 + 0.15 * Math.sin(now * 0.015 + ud.t * 20);
+
+    // 更新拖尾（推入歷史 → 設定到 trail mesh）
+    ud.history.unshift(pos.clone());
+    if (ud.history.length > TRAIL_LENGTH) ud.history.pop();
+    ud.trail.forEach((t, i) => {
+      if (ud.history[i]) {
+        t.mesh.position.copy(ud.history[i]);
+        t.mesh.material.color.setHex(particleColor);
+        t.mesh.material.opacity = (1 - i / TRAIL_LENGTH) * 0.7;
+      }
+    });
+
+    // 低頻到達心臟：觸發衝擊
+    if (STATE.mode === 'low' && ud.t > 0.92 && !ud.hitHeart) {
+      ud.hitHeart = true;
+      heartHitCount++;
+      triggerHeartImpact();
+      p.scale.setScalar(2.5);
+    } else if (STATE.mode === 'low' && ud.t > 0.85) {
+      p.scale.setScalar(1 + (ud.t - 0.85) * 8);
+    } else {
+      p.scale.setScalar(1);
+    }
+  });
+
+  // 心臟跳動
+  const heartBeat = STATE.touching && STATE.mode === 'low'
+    ? 1 + 0.45 * Math.abs(Math.sin(now * 0.03))
+    : 1 + 0.06 * Math.sin(now * 0.003);
+  heart.scale.set(1.1 * heartBeat, 1.0 * heartBeat, 0.9 * heartBeat);
+  heartGlow.scale.setScalar(heartBeat);
+
+  // 心臟衝擊光環更新
+  heartImpactRings.forEach(ring => {
+    if (ring.userData.life > 0) {
+      ring.userData.life -= dt * 1.5;
+      const lifeT = Math.max(0, ring.userData.life);
+      ring.material.opacity = lifeT * 0.9;
+      const s = 1 + (1 - lifeT) * 2.5;
+      ring.scale.setScalar(s);
+      ring.position.copy(heart.position);
+      ring.lookAt(camera.position);
+    } else {
+      ring.material.opacity = 0;
+    }
+  });
+
+  // 手腕屏障火花更新
+  wristSparks.forEach(s => {
+    if (s.userData.life > 0) {
+      s.userData.life -= dt * 2;
+      s.position.add(s.userData.vel.clone().multiplyScalar(dt));
+      s.userData.vel.y -= dt * 2; // 重力
+      s.material.opacity = s.userData.life * 0.9;
+    } else {
+      s.material.opacity = 0;
+    }
+  });
+
+  // 安全屏障呼吸
+  if (STATE.mode === 'high' && STATE.touching) {
+    barrierMat.opacity = 0.5 + 0.3 * Math.sin(now * 0.006);
+    barrier.scale.setScalar(1 + 0.1 * Math.sin(now * 0.008));
+  }
+
+  // (人體呼吸與走路動作已整合於上方靠近/遠離區塊)
+
+  renderer.render(scene, camera);
+}
+
+/* ---------- 視窗縮放 ---------- */
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ---------- 啟動 ---------- */
+updateMode();
+animate(0);
+</script>
+</body>
+</html>
